@@ -30,7 +30,7 @@ async def async_setup_entry(
     """Set up the projector numbers from a config entry."""
     async_add_entities(
         SonyProjectorNumber(
-            entry.runtime_data,
+            entry.runtime_data.main,
             item,
             NumberEntityDescription(
                 key=item.name.lower(),

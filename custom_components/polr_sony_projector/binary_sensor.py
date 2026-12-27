@@ -12,8 +12,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .client import Item
+from .const import VIDEO_SIGNAL_KEY
 from .coordinator import SonyProjectorConfigEntry
-from .entity import SonyProjectorItemEntity
+from .entity import (
+    SonyProjectorItemEntity,
+    SonyProjectorSignalEntity,
+    async_add_signal_entities,
+)
 
 PARALLEL_UPDATES = 0
 
@@ -34,15 +39,39 @@ PROBLEM: Final = BinarySensorEntityDescription(
     entity_category=EntityCategory.DIAGNOSTIC,
 )
 
+VIDEO_SIGNAL: Final = BinarySensorEntityDescription(
+    key=VIDEO_SIGNAL_KEY,
+    translation_key="video_signal",
+    device_class=BinarySensorDeviceClass.CONNECTIVITY,
+)
+
+SIGNAL_WARNING: Final = BinarySensorEntityDescription(
+    key="signal_warning",
+    translation_key="signal_warning",
+    device_class=BinarySensorDeviceClass.PROBLEM,
+    entity_category=EntityCategory.DIAGNOSTIC,
+    entity_registry_enabled_default=False,
+)
+_NO_WARNING: Final = "no_warn"
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: SonyProjectorConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the projector binary sensor from a config entry."""
+    """Set up the projector binary sensors from a config entry."""
     async_add_entities(
-        [SonyProjectorProblem(entry.runtime_data, Item.STATUS_ERROR, PROBLEM)]
+        [SonyProjectorProblem(entry.runtime_data.main, Item.STATUS_ERROR, PROBLEM)]
+    )
+    signal = entry.runtime_data.signal
+    async_add_signal_entities(
+        signal,
+        async_add_entities,
+        lambda: [
+            SonyProjectorVideoSignal(signal, VIDEO_SIGNAL),
+            SonyProjectorSignalWarning(signal, SIGNAL_WARNING, "warning"),
+        ],
     )
 
 
@@ -61,3 +90,33 @@ class SonyProjectorProblem(SonyProjectorItemEntity, BinarySensorEntity):
         """Return what the errors are about."""
         value = self._value or 0
         return {"problems": [name for flag, name in PROBLEMS.items() if value & flag]}
+
+
+class SonyProjectorVideoSignal(SonyProjectorSignalEntity, BinarySensorEntity):
+    """Whether the projector receives a usable signal on the selected input."""
+
+    @property
+    @override
+    def is_on(self) -> bool:
+        """Return whether there is a signal."""
+        return self.coordinator.data.format is not None
+
+
+class SonyProjectorSignalWarning(SonyProjectorSignalEntity, BinarySensorEntity):
+    """Whether the projector warns, such as about an unsupported signal."""
+
+    @property
+    def _warnings(self) -> list[str]:
+        return [warning for warning in self._value or () if warning != _NO_WARNING]
+
+    @property
+    @override
+    def is_on(self) -> bool:
+        """Return whether there is a warning."""
+        return bool(self._warnings)
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the warnings as the projector names them."""
+        return {"warnings": self._warnings}

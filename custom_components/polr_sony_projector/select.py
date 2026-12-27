@@ -9,8 +9,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .client import Item
-from .coordinator import SonyProjectorConfigEntry, SonyProjectorCoordinator
-from .entity import SonyProjectorItemEntity
+from .coordinator import (
+    SonyProjectorConfigEntry,
+    SonyProjectorCoordinator,
+    SonyProjectorSignalCoordinator,
+)
+from .entity import (
+    SonyProjectorItemEntity,
+    SonyProjectorSignalEntity,
+    async_add_signal_entities,
+)
 
 PARALLEL_UPDATES = 1
 
@@ -184,6 +192,31 @@ SELECTS: Final = (
 )
 
 
+@dataclass(frozen=True, kw_only=True)
+class SonyProjectorInputSelectDescription(SelectEntityDescription):
+    """Describes a setting of one HDMI input, which only ADCP has."""
+
+    command: str
+
+
+INPUT_SELECTS: Final = tuple(
+    SonyProjectorInputSelectDescription(
+        key=f"hdmi_{number}_{key}",
+        translation_key=f"hdmi_{key}",
+        translation_placeholders={"input": f"HDMI {number}"},
+        command=f"{command} --hdmi{number}",
+        options=options,
+        entity_category=EntityCategory.CONFIG,
+        entity_registry_enabled_default=enabled,
+    )
+    for key, command, options, enabled in (
+        ("signal_format", "hdmi_signal_format", ["standard", "enhanced"], True),
+        ("dynamic_range", "dynamic_range", ["auto", "limited", "full"], False),
+    )
+    for number in (1, 2)
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: SonyProjectorConfigEntry,
@@ -191,7 +224,17 @@ async def async_setup_entry(
 ) -> None:
     """Set up the projector selects from a config entry."""
     async_add_entities(
-        SonyProjectorSelect(entry.runtime_data, description) for description in SELECTS
+        SonyProjectorSelect(entry.runtime_data.main, description)
+        for description in SELECTS
+    )
+    signal = entry.runtime_data.signal
+    async_add_signal_entities(
+        signal,
+        async_add_entities,
+        lambda: [
+            SonyProjectorInputSelect(signal, description)
+            for description in INPUT_SELECTS
+        ],
     )
 
 
@@ -220,3 +263,28 @@ class SonyProjectorSelect(SonyProjectorItemEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Select an option."""
         await self._async_set_value(self.entity_description.values[option])
+
+
+class SonyProjectorInputSelect(SonyProjectorSignalEntity, SelectEntity):
+    """A setting of one HDMI input."""
+
+    entity_description: SonyProjectorInputSelectDescription
+
+    def __init__(
+        self,
+        coordinator: SonyProjectorSignalCoordinator,
+        description: SonyProjectorInputSelectDescription,
+    ) -> None:
+        """Initialize the select."""
+        super().__init__(coordinator, description, description.command)
+
+    @property
+    @override
+    def current_option(self) -> str | None:
+        """Return the selected option, or None for one this integration doesn't know."""
+        return self._value if self._value in self.options else None
+
+    @override
+    async def async_select_option(self, option: str) -> None:
+        """Select an option."""
+        await self.coordinator.async_set_value(self.entity_description.command, option)

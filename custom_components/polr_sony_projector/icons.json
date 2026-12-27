@@ -1,5 +1,13 @@
 {
   "entity": {
+    "binary_sensor": {
+      "video_signal": {
+        "default": "mdi:video-off",
+        "state": {
+          "on": "mdi:video-input-hdmi"
+        }
+      }
+    },
     "number": {
       "contrast": {
         "default": "mdi:contrast"
@@ -50,11 +58,20 @@
       },
       "noise_reduction": {
         "default": "mdi:blur"
+      },
+      "hdmi_signal_format": {
+        "default": "mdi:hdmi-port"
+      },
+      "hdmi_dynamic_range": {
+        "default": "mdi:brightness-6"
       }
     },
     "sensor": {
       "lamp_hours": {
         "default": "mdi:lightbulb-on"
+      },
+      "signal_format": {
+        "default": "mdi:video-input-hdmi"
       }
     },
     "switch": {

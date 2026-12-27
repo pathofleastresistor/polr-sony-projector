@@ -1,10 +1,16 @@
 """The Sony Projector integration."""
 
-from homeassistant.const import CONF_HOST, Platform
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
 
+from .adcp import AdcpClient
 from .client import SonyProjectorClient
-from .coordinator import SonyProjectorConfigEntry, SonyProjectorCoordinator
+from .coordinator import (
+    SonyProjectorConfigEntry,
+    SonyProjectorCoordinator,
+    SonyProjectorData,
+    SonyProjectorSignalCoordinator,
+)
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
@@ -29,11 +35,20 @@ async def async_setup_entry(
     # to 10 minutes and leaves automations without an entity in the meantime.
     await coordinator.async_refresh()
 
-    entry.runtime_data = coordinator
+    signal = SonyProjectorSignalCoordinator(
+        hass,
+        entry,
+        AdcpClient(entry.data[CONF_HOST], entry.data.get(CONF_PASSWORD)),
+        coordinator,
+    )
+    await signal.async_refresh()
+
+    entry.runtime_data = SonyProjectorData(main=coordinator, signal=signal)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Only what enabled entities use is polled, and now those are known.
     if coordinator.last_update_success:
         await coordinator.async_refresh()
+        await signal.async_refresh()
 
 
 async def async_unload_entry(

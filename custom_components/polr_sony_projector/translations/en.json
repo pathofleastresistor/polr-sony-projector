@@ -2,35 +2,60 @@
   "config": {
     "abort": {
       "already_configured": "Device is already configured",
+      "reauth_successful": "Re-authentication was successful",
       "wrong_device": "A different projector answered at this address. Add it as a new device instead."
     },
     "error": {
       "cannot_connect": "Failed to connect",
+      "invalid_auth": "The projector rejected the password",
       "invalid_host": "Invalid hostname or IP address",
+      "no_adcp": "The projector does not accept ADCP connections from Home Assistant. Turn on ADCP on its web page, or leave the password empty.",
       "not_supported": "The device answered, but did not identify itself as a supported Sony projector",
       "unknown": "Unexpected error"
     },
     "step": {
-      "reconfigure": {
+      "reauth_confirm": {
+        "title": "Password rejected",
+        "description": "The projector no longer accepts the ADCP password, which is needed to read the video signal and HDMI settings.",
         "data": {
-          "host": "Host"
+          "password": "ADCP password"
         },
         "data_description": {
-          "host": "The new hostname or IP address of this projector."
+          "password": "The password of the projector's web page."
+        }
+      },
+      "reconfigure": {
+        "data": {
+          "host": "Host",
+          "password": "ADCP password"
+        },
+        "data_description": {
+          "host": "The new hostname or IP address of this projector.",
+          "password": "Optional. Only used for the video signal and HDMI settings, and only if the projector asks for a password. It is the password of the projector's web page."
         }
       },
       "user": {
         "data": {
-          "host": "Host"
+          "host": "Host",
+          "password": "ADCP password"
         },
         "data_description": {
-          "host": "The hostname or IP address of the projector."
+          "host": "The hostname or IP address of the projector.",
+          "password": "Optional. Only used for the video signal and HDMI settings, and only if the projector asks for a password. It is the password of the projector's web page."
         },
         "description": "The projector must be connected to the network, with SDCP control enabled in its settings."
       }
     }
   },
   "entity": {
+    "binary_sensor": {
+      "signal_warning": {
+        "name": "Signal warning"
+      },
+      "video_signal": {
+        "name": "Video signal"
+      }
+    },
     "number": {
       "contrast": {
         "name": "Contrast"
@@ -173,11 +198,29 @@
           "high": "High",
           "auto": "Auto"
         }
+      },
+      "hdmi_signal_format": {
+        "name": "{input} signal format",
+        "state": {
+          "standard": "Standard",
+          "enhanced": "Enhanced"
+        }
+      },
+      "hdmi_dynamic_range": {
+        "name": "{input} dynamic range",
+        "state": {
+          "auto": "Auto",
+          "limited": "Limited",
+          "full": "Full"
+        }
       }
     },
     "sensor": {
       "lamp_hours": {
         "name": "Lamp hours"
+      },
+      "signal_format": {
+        "name": "Signal format"
       }
     },
     "switch": {
@@ -198,6 +241,18 @@
     },
     "command_failed": {
       "message": "The projector did not accept the request: {error}"
+    },
+    "invalid_password": {
+      "message": "The projector rejected the ADCP password."
+    },
+    "password_needed": {
+      "message": "The projector asks for a password before it reports its video signal. Add it with Reconfigure."
+    },
+    "projector_unavailable": {
+      "message": "The projector is unavailable."
+    },
+    "signal_failed": {
+      "message": "Could not read the signal: {error}"
     },
     "unknown_key": {
       "message": "Unknown key {key}. Use one of: {keys}"

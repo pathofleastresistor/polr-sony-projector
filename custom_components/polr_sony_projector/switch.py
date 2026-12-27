@@ -51,14 +51,16 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the projector switches from a config entry."""
-    async_add_entities([SonyProjectorSwitch(entry.runtime_data)])
+    async_add_entities([SonyProjectorSwitch(entry.runtime_data.main)])
     async_add_entities(
-        SonyProjectorSettingSwitch(entry.runtime_data, description.item, description)
+        SonyProjectorSettingSwitch(
+            entry.runtime_data.main, description.item, description
+        )
         for description in SWITCHES
     )
 
 
-class SonyProjectorSwitch(SonyProjectorEntity, SwitchEntity):
+class SonyProjectorSwitch(SonyProjectorEntity[SonyProjectorCoordinator], SwitchEntity):
     """Power switch of a projector."""
 
     _attr_name = None

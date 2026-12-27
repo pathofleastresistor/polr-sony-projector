@@ -47,10 +47,10 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the projector remote from a config entry."""
-    async_add_entities([SonyProjectorRemote(entry.runtime_data)])
+    async_add_entities([SonyProjectorRemote(entry.runtime_data.main)])
 
 
-class SonyProjectorRemote(SonyProjectorEntity, RemoteEntity):
+class SonyProjectorRemote(SonyProjectorEntity[SonyProjectorCoordinator], RemoteEntity):
     """The projector's remote control."""
 
     _attr_translation_key = "remote"

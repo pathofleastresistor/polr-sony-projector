@@ -1,10 +1,12 @@
-"""A fake projector that speaks SDCP over TCP.
+"""A fake projector that speaks SDCP and ADCP over TCP.
 
 Also runs on its own for trying the integration in a real Home Assistant:
 python fake_projector.py
 """
 
 import asyncio
+import hashlib
+import json
 
 ON_ONLY = range(0x0001, 0x0100)
 MAC = bytes.fromhex("0200000000aa")
@@ -99,9 +101,80 @@ class FakeProjector:
             writer.close()
 
 
+class FakeAdcp:
+    """The ADCP side of a projector, which has its own port and power status."""
+
+    def __init__(self, projector: FakeProjector) -> None:
+        """Initialize without a password, and with a 4K signal."""
+        self.projector = projector
+        self.password: str | None = None
+        self.values: dict[str, str | list[str]] = {
+            "signal": "3840x2160/60p",
+            "warning": ["no_warn"],
+            "hdmi_signal_format --hdmi1": "enhanced",
+            "hdmi_signal_format --hdmi2": "standard",
+            "dynamic_range --hdmi1": "auto",
+            "dynamic_range --hdmi2": "limited",
+        }
+        self.power: str | None = None
+        self.lines: list[str] = []
+        self.drop_next = 0
+        self.port = 0
+        self._server: asyncio.Server | None = None
+
+    async def start(self, host: str = "127.0.0.1", port: int = 0) -> None:
+        """Start, or come back on the same port."""
+        self._server = await asyncio.start_server(self._handle, host, port or self.port)
+        self.port = self._server.sockets[0].getsockname()[1]
+
+    async def stop(self) -> None:
+        """Turn ADCP off."""
+        if self._server:
+            self._server.close()
+            await self._server.wait_closed()
+            self._server = None
+
+    def _answer(self, line: str) -> str:
+        if line == "power_status ?":
+            power = {STANDBY: "standby", START_UP: "startup", POWER_ON: "on"}
+            return json.dumps(self.power or power.get(self.projector.power, "cooling1"))
+        name, _, value = line.rpartition(" ")
+        if name not in self.values:
+            return "err_cmd"
+        if value == "?":
+            return json.dumps(self.values[name])
+        self.values[name] = json.loads(value)
+        return "ok"
+
+    async def _handle(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        try:
+            if self.drop_next:
+                self.drop_next -= 1
+                return
+            nonce = "1a2b3c4d"
+            writer.write(f"{nonce if self.password else 'NOKEY'}\r\n".encode())
+            if self.password:
+                digest = hashlib.sha256((nonce + self.password).encode()).hexdigest()
+                if (await reader.readline()).decode().strip() != digest:
+                    writer.write(b"err_auth\r\n")
+                    return
+                writer.write(b"OK\r\n")
+            while line := (await reader.readline()).decode():
+                # A real projector doesn't answer lines that end in anything else.
+                assert line.endswith("\r\n")
+                self.lines.append(line.strip())
+                writer.write(f"{self._answer(line.strip())}\r\n".encode())
+                await writer.drain()
+        finally:
+            writer.close()
+
+
 async def _main() -> None:
     projector = FakeProjector()
     await projector.start("0.0.0.0", 53484)
+    await FakeAdcp(projector).start("0.0.0.0", 53595)
     await asyncio.Event().wait()
 
 

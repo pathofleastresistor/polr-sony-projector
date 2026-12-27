@@ -10,7 +10,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.polr_sony_projector.const import CONF_SERIAL_NUMBER, DOMAIN
 
-from .fake_projector import FakeProjector
+from .fake_projector import FakeAdcp, FakeProjector
 
 HOST = "127.0.0.1"
 UNIQUE_ID = "02:00:00:00:00:aa"
@@ -35,6 +35,18 @@ async def projector(
     fake = FakeProjector()
     await fake.start()
     with patch("custom_components.polr_sony_projector.client.PORT", fake.port):
+        yield fake
+    await fake.stop()
+
+
+@pytest.fixture(autouse=True)
+async def adcp(
+    hass: HomeAssistant, projector: FakeProjector
+) -> AsyncGenerator[FakeAdcp]:
+    """Run the ADCP side of the fake projector."""
+    fake = FakeAdcp(projector)
+    await fake.start()
+    with patch("custom_components.polr_sony_projector.adcp.PORT", fake.port):
         yield fake
     await fake.stop()
 

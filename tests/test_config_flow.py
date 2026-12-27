@@ -2,8 +2,8 @@
 
 from unittest.mock import patch
 
-from homeassistant.config_entries import SOURCE_DHCP, SOURCE_USER
-from homeassistant.const import CONF_HOST
+from homeassistant.config_entries import SOURCE_DHCP, SOURCE_RECONFIGURE, SOURCE_USER
+from homeassistant.const import CONF_HOST, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
@@ -13,7 +13,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.polr_sony_projector.const import DOMAIN
 
 from .conftest import HOST, UNIQUE_ID
-from .fake_projector import FakeProjector
+from .fake_projector import POWER_ON, FakeAdcp, FakeProjector
 
 
 async def _user(hass: HomeAssistant, host: str):
@@ -135,3 +135,63 @@ async def test_user_unusable_answers(
         ):
             result = await _user(hass, HOST)
     assert result["errors"] == {"base": error}
+
+
+async def test_password(
+    hass: HomeAssistant, projector: FakeProjector, adcp: FakeAdcp
+) -> None:
+    """A password is checked before it is stored."""
+    adcp.password = "secret"
+    result = await _user(hass, HOST)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    entry = result["result"]
+
+    async def _reconfigure(password: str):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+        )
+        return await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_HOST: HOST, CONF_PASSWORD: password}
+        )
+
+    assert (await _reconfigure("wrong"))["errors"] == {CONF_PASSWORD: "invalid_auth"}
+    await adcp.stop()
+    assert (await _reconfigure("secret"))["errors"] == {CONF_PASSWORD: "no_adcp"}
+    await adcp.start()
+    assert (await _reconfigure("secret"))["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_PASSWORD] == "secret"
+    await hass.async_block_till_done()
+
+
+async def test_reauth(
+    hass: HomeAssistant,
+    projector: FakeProjector,
+    adcp: FakeAdcp,
+    entry: MockConfigEntry,
+) -> None:
+    """A password that stopped working is asked for again."""
+    projector.power = POWER_ON
+    adcp.password = "new"
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_PASSWORD: "old"}
+    )
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    state = hass.states.get("switch.projector")
+    assert state
+    assert state.state == "on"
+
+    [flow] = hass.config_entries.flow.async_progress()
+    assert flow["step_id"] == "reauth_confirm"
+    result = await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {CONF_PASSWORD: "wrong"}
+    )
+    assert result["errors"] == {CONF_PASSWORD: "invalid_auth"}
+    result = await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {CONF_PASSWORD: "new"}
+    )
+    assert result["reason"] == "reauth_successful"
+    await hass.async_block_till_done()
+    state = hass.states.get("binary_sensor.projector_video_signal")
+    assert state
+    assert state.state == "on"

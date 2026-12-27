@@ -55,6 +55,10 @@ async def test_states(
         "select.projector_lamp_control": "high",
         "sensor.projector_lamp_hours": "1234",
         "binary_sensor.projector_problem": "off",
+        "binary_sensor.projector_video_signal": "on",
+        "sensor.projector_signal_format": "3840x2160/60p",
+        "select.projector_hdmi_1_signal_format": "enhanced",
+        "select.projector_hdmi_2_signal_format": "standard",
     }
 
 

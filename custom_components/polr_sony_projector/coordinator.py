@@ -1,20 +1,21 @@
 """Data update coordinator for the Sony Projector integration."""
 
-from collections.abc import Awaitable
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 import logging
-from typing import Final, override
+from typing import Any, Final, override
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     UpdateFailed,
     UpdateFailedUnreachable,
 )
 
+from .adcp import POWER_ON, AdcpClient, SonyProjectorAuthError
 from .client import (
     OFF_STATUSES,
     Item,
@@ -32,10 +33,38 @@ _LOGGER = logging.getLogger(__name__)
 UPDATE_INTERVAL: Final = timedelta(seconds=30)
 ATTEMPTS: Final = 3
 
+SIGNAL_INTERVAL: Final = timedelta(seconds=5)
+# After a few failures, such as when the projector doesn't have ADCP turned on.
+SIGNAL_RETRY_INTERVAL: Final = timedelta(minutes=1)
+SIGNAL_FAILURES: Final = 3
+_NO_SIGNAL: Final = "invalid"
+
 # Readable in standby too. Everything else needs the projector to be on.
 STATUS_ITEMS: Final = frozenset({Item.LAMP_HOURS, Item.STATUS_ERROR})
 
-type SonyProjectorConfigEntry = ConfigEntry[SonyProjectorCoordinator]
+type SonyProjectorConfigEntry = ConfigEntry[SonyProjectorData]
+
+
+async def _async_command(command: Awaitable[None]) -> None:
+    """Run a command, and raise an error that Home Assistant can show."""
+    try:
+        await command
+    except SonyProjectorError as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="cannot_connect"
+            if isinstance(err, SonyProjectorConnectionError)
+            else "command_failed",
+            translation_placeholders={"error": str(err)},
+        ) from err
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class SonyProjectorData:
+    """The coordinators of a projector."""
+
+    main: SonyProjectorCoordinator
+    signal: SonyProjectorSignalCoordinator
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -125,7 +154,10 @@ class SonyProjectorCoordinator(DataUpdateCoordinator[ProjectorState]):
 
     async def async_set_power(self, on: bool) -> None:
         """Turn the projector on or off."""
-        await self._async_command(self.client.async_set_power(on, attempts=ATTEMPTS))
+        await _async_command(self.client.async_set_power(on, attempts=ATTEMPTS))
+        if self.data_or_none and self.data.is_on is on:
+            # Nothing changes, so don't pretend that it is starting up.
+            return
         # The projector accepted the command but needs a moment to report the
         # new state. Show it now; this also pushes the next poll a full interval
         # out, so it can't read the old state and flip the switch back.
@@ -139,7 +171,7 @@ class SonyProjectorCoordinator(DataUpdateCoordinator[ProjectorState]):
 
     async def async_set_value(self, item: Item, value: int) -> None:
         """Change a setting."""
-        await self._async_command(self.client.async_set(item, value, attempts=ATTEMPTS))
+        await _async_command(self.client.async_set(item, value, attempts=ATTEMPTS))
         if item is Item.PICTURE_PRESET:
             # Each preset has its own picture settings.
             await self.async_refresh()
@@ -152,17 +184,139 @@ class SonyProjectorCoordinator(DataUpdateCoordinator[ProjectorState]):
 
     async def async_press_key(self, code: int) -> None:
         """Press a key of the remote control."""
-        await self._async_command(self.client.async_press_key(code))
+        await _async_command(self.client.async_press_key(code))
 
-    async def _async_command(self, command: Awaitable[None]) -> None:
-        """Run a command, and raise an error that Home Assistant can show."""
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class SignalState:
+    """What the projector last reported about its inputs."""
+
+    # Fully on. While starting up or cooling down, having no signal means nothing.
+    is_on: bool = False
+    # Such as 3840x2160/60p, or None without a usable signal.
+    format: str | None = None
+    values: dict[str, Any] = field(default_factory=dict)
+
+
+class SonyProjectorSignalCoordinator(DataUpdateCoordinator[SignalState]):
+    """Poll the incoming signal, more often than the rest, while the projector is on."""
+
+    config_entry: SonyProjectorConfigEntry
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        config_entry: SonyProjectorConfigEntry,
+        client: AdcpClient,
+        main: SonyProjectorCoordinator,
+    ) -> None:
+        """Initialize the coordinator."""
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=config_entry,
+            name=f"{config_entry.title} signal",
+            update_interval=SIGNAL_INTERVAL,
+            always_update=False,
+        )
+        self.client = client
+        self._main = main
+        self._failures = 0
+
+    @override
+    async def _async_update_data(self) -> SignalState:
+        """Fetch the signal."""
+        # Not every projector has ADCP turned on, or tells Home Assistant its
+        # password. The rest works without, so failures aren't logged as errors.
+        if not self._main.last_update_success:
+            raise UpdateFailedUnreachable(
+                translation_domain=DOMAIN, translation_key="projector_unavailable"
+            )
+        if not self._main.data.is_on:
+            return SignalState()
         try:
-            await command
+            state = await self._async_get_state()
+        except SonyProjectorAuthError as err:
+            self._count_failure()
+            if self.client.password:
+                raise ConfigEntryAuthFailed(
+                    translation_domain=DOMAIN, translation_key="invalid_password"
+                ) from err
+            raise UpdateFailedUnreachable(
+                translation_domain=DOMAIN, translation_key="password_needed"
+            ) from err
         except SonyProjectorError as err:
-            raise HomeAssistantError(
+            self._count_failure()
+            previous = self.data_or_none
+            if previous and previous.is_on and self._failures == 1:
+                _LOGGER.debug("Keeping the previous signal: %s", err)
+                return previous
+            raise UpdateFailedUnreachable(
                 translation_domain=DOMAIN,
-                translation_key="cannot_connect"
-                if isinstance(err, SonyProjectorConnectionError)
-                else "command_failed",
+                translation_key="signal_failed",
                 translation_placeholders={"error": str(err)},
             ) from err
+        self._failures = 0
+        self.update_interval = SIGNAL_INTERVAL
+        previous = self.data_or_none
+        if state.format and previous and previous.is_on and not previous.format:
+            # Picture settings can only be read with a signal. Show them again.
+            await self._main.async_request_refresh()
+        return state
+
+    async def _async_get_state(self) -> SignalState:
+        settings = sorted(set(self.async_contexts()))
+        values = await self.client.async_get("power_status", "signal", *settings)
+        # Differs from the main coordinator while starting up, and right after the
+        # projector was turned off with its own remote.
+        if values.pop("power_status", None) != POWER_ON:
+            return SignalState()
+        signal = values.pop("signal", None)
+        if not isinstance(signal, str):
+            raise SonyProjectorCommandError("The projector doesn't report its signal")
+        return SignalState(
+            is_on=True,
+            format=None if signal.casefold() == _NO_SIGNAL else signal,
+            values=values,
+        )
+
+    def _count_failure(self) -> None:
+        self._failures += 1
+        if self._failures >= SIGNAL_FAILURES:
+            self.update_interval = SIGNAL_RETRY_INTERVAL
+
+    async def async_set_value(self, name: str, value: str) -> None:
+        """Change a setting."""
+        await _async_command(self.client.async_set(name, value))
+        self.async_set_updated_data(
+            replace(self.data, values={**self.data.values, name: value})
+        )
+
+    @callback
+    def async_when_supported(self, known: bool, add: Callable[[], None]) -> None:
+        """Add entities once the projector has reported its signal.
+
+        Known entities are added right away, so that they aren't missing when Home
+        Assistant starts while the projector is off.
+        """
+        if known or (self.data_or_none and self.data.is_on):
+            add()
+            return
+
+        waiting = True
+
+        @callback
+        def _stop() -> None:
+            nonlocal waiting
+            if waiting:
+                waiting = False
+                remove()
+
+        @callback
+        def _check() -> None:
+            if self.data_or_none and self.data.is_on:
+                _stop()
+                add()
+
+        remove = self.async_add_listener(_check)
+        self.config_entry.async_on_unload(_stop)

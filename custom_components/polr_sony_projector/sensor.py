@@ -14,7 +14,11 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .client import Item
 from .coordinator import SonyProjectorConfigEntry
-from .entity import SonyProjectorItemEntity
+from .entity import (
+    SonyProjectorItemEntity,
+    SonyProjectorSignalEntity,
+    async_add_signal_entities,
+)
 
 PARALLEL_UPDATES = 0
 
@@ -28,15 +32,27 @@ LAMP_HOURS: Final = SensorEntityDescription(
     entity_category=EntityCategory.DIAGNOSTIC,
 )
 
+SIGNAL_FORMAT: Final = SensorEntityDescription(
+    key="signal_format",
+    translation_key="signal_format",
+    entity_category=EntityCategory.DIAGNOSTIC,
+)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: SonyProjectorConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the projector sensor from a config entry."""
+    """Set up the projector sensors from a config entry."""
     async_add_entities(
-        [SonyProjectorSensor(entry.runtime_data, Item.LAMP_HOURS, LAMP_HOURS)]
+        [SonyProjectorSensor(entry.runtime_data.main, Item.LAMP_HOURS, LAMP_HOURS)]
+    )
+    signal = entry.runtime_data.signal
+    async_add_signal_entities(
+        signal,
+        async_add_entities,
+        lambda: [SonyProjectorSignalFormat(signal, SIGNAL_FORMAT)],
     )
 
 
@@ -48,3 +64,13 @@ class SonyProjectorSensor(SonyProjectorItemEntity, SensorEntity):
     def native_value(self) -> int | None:
         """Return the number."""
         return self._value
+
+
+class SonyProjectorSignalFormat(SonyProjectorSignalEntity, SensorEntity):
+    """The format of the incoming signal."""
+
+    @property
+    @override
+    def native_value(self) -> str | None:
+        """Return the format, or None without a signal."""
+        return self.coordinator.data.format
