@@ -1,0 +1,5 @@
+# Install with the constraints of the same Home Assistant release:
+#   see README.md
+pytest-homeassistant[bluetooth]==2026.12.3
+ruff
+mypy

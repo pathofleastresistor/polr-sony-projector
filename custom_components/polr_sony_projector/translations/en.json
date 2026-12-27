@@ -1,0 +1,41 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Device is already configured",
+      "wrong_device": "A different projector answered at this address. Add it as a new device instead."
+    },
+    "error": {
+      "cannot_connect": "Failed to connect",
+      "invalid_host": "Invalid hostname or IP address",
+      "not_supported": "The device answered, but did not identify itself as a supported Sony projector",
+      "unknown": "Unexpected error"
+    },
+    "step": {
+      "reconfigure": {
+        "data": {
+          "host": "Host"
+        },
+        "data_description": {
+          "host": "The new hostname or IP address of this projector."
+        }
+      },
+      "user": {
+        "data": {
+          "host": "Host"
+        },
+        "data_description": {
+          "host": "The hostname or IP address of the projector."
+        },
+        "description": "The projector must be connected to the network, with SDCP control enabled in its settings."
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Could not reach the projector: {error}"
+    },
+    "command_failed": {
+      "message": "The projector did not accept the request: {error}"
+    }
+  }
+}

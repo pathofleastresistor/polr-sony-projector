@@ -1,0 +1,12 @@
+{
+  "entity": {
+    "switch": {
+      "power": {
+        "default": "mdi:projector",
+        "state": {
+          "off": "mdi:projector-off"
+        }
+      }
+    }
+  }
+}

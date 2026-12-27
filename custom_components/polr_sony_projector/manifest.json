@@ -1,0 +1,25 @@
+{
+  "domain": "polr_sony_projector",
+  "name": "PoLR Sony Projector",
+  "categories": [
+    "media_entertainment.tv_streaming"
+  ],
+  "codeowners": [
+    "@pathofleastresistor"
+  ],
+  "config_flow": true,
+  "connectivity": [
+    "network"
+  ],
+  "dhcp": [
+    {
+      "registered_devices": true
+    }
+  ],
+  "documentation": "https://github.com/pathofleastresistor/polr-sony-projector",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/pathofleastresistor/polr-sony-projector/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}
