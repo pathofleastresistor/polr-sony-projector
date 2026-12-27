@@ -107,7 +107,10 @@ class SonyProjectorSignalWarning(SonyProjectorSignalEntity, BinarySensorEntity):
 
     @property
     def _warnings(self) -> list[str]:
-        return [warning for warning in self._value or () if warning != _NO_WARNING]
+        if not isinstance(self._value, list):
+            return []
+        warnings = [str(warning)[:40] for warning in self._value[:20]]
+        return [warning for warning in warnings if warning != _NO_WARNING]
 
     @property
     @override

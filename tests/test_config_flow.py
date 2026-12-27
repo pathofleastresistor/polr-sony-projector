@@ -162,6 +162,19 @@ async def test_password(
     assert entry.data[CONF_PASSWORD] == "secret"
     await hass.async_block_till_done()
 
+    # The form doesn't reveal it, and an empty field keeps it.
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+    )
+    suggested = [key.description for key in result["data_schema"].schema]
+    assert "secret" not in str(suggested)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: HOST}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_PASSWORD] == "secret"
+    await hass.async_block_till_done()
+
 
 async def test_reauth(
     hass: HomeAssistant,

@@ -81,7 +81,7 @@ projector has been on and has reported its signal. If they don't:
 - Turn on ADCP on the projector's web page, and allow Home Assistant's address if
   it limits which hosts may connect.
 - Most projectors ask for a password. It is the one for the web page. Enter it
-  with **Reconfigure** on the integration. It is never sent as plain text.
+  with **Reconfigure** on the integration.
 
 Everything else works without ADCP.
 
@@ -136,10 +136,21 @@ delete the `custom_components/polr_sony_projector` folder) and restart.
   Choosing it shows an error and changes nothing. The VPL-VW295ES rejected
   Stretch, Impulse, Combination, and BT.2020 when tested.
 - No lens controls.
-- SDCP has no password. Anything on your network can control the
-  projector, with or without this integration.
 - The switch shows a command's result right away. If the projector accepts a
   command but doesn't act on it, the switch corrects itself at the next poll.
+
+## Security
+
+- SDCP has no password and no encryption. Anything that can reach the projector on
+  your network can control it, with or without this integration. Don't expose the
+  projector to the internet, and consider limiting which devices can reach it.
+- An ADCP password is sent as a SHA-256 digest, never as plain text. A device that
+  poses as the projector could still try to guess the password from that, so use
+  one that you don't use anywhere else.
+- Home Assistant stores the password in its configuration folder without
+  encryption, as it does for other integrations. Diagnostics leave it out.
+- The integration only connects to the projector. It has no dependencies, and
+  sends nothing to the internet.
 
 ## Troubleshooting
 

@@ -119,6 +119,8 @@ class SonyProjectorConfigFlow(ConfigFlow, domain=DOMAIN):
             host = user_input[CONF_HOST].strip()
             password = user_input.get(CONF_PASSWORD)
             info, errors = await self._async_identify(host, password)
+            # The form doesn't show the stored password. Empty means no change.
+            password = password or entry.data.get(CONF_PASSWORD)
             if info:
                 await self.async_set_unique_id(format_mac(info.mac_address))
                 self._abort_if_unique_id_mismatch(reason="wrong_device")
@@ -129,7 +131,7 @@ class SonyProjectorConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                HOST_SCHEMA, user_input or entry.data
+                HOST_SCHEMA, user_input or {CONF_HOST: entry.data[CONF_HOST]}
             ),
             errors=errors,
         )

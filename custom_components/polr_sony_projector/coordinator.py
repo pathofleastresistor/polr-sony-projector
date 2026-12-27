@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 import logging
+import re
 from typing import Any, Final, override
 
 from homeassistant.config_entries import ConfigEntry
@@ -38,6 +39,8 @@ SIGNAL_INTERVAL: Final = timedelta(seconds=5)
 SIGNAL_RETRY_INTERVAL: Final = timedelta(minutes=1)
 SIGNAL_FAILURES: Final = 3
 _NO_SIGNAL: Final = "invalid"
+# What a signal format, such as 3840x2160/60p, can look like.
+_TOKEN: Final = re.compile(r"[ -~]{1,40}")
 
 # Readable in standby too. Everything else needs the projector to be on.
 STATUS_ITEMS: Final = frozenset({Item.LAMP_HOURS, Item.STATUS_ERROR})
@@ -272,7 +275,7 @@ class SonyProjectorSignalCoordinator(DataUpdateCoordinator[SignalState]):
         if values.pop("power_status", None) != POWER_ON:
             return SignalState()
         signal = values.pop("signal", None)
-        if not isinstance(signal, str):
+        if not isinstance(signal, str) or not _TOKEN.fullmatch(signal):
             raise SonyProjectorCommandError("The projector doesn't report its signal")
         return SignalState(
             is_on=True,

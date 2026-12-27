@@ -12,6 +12,9 @@ permissions:
   contents: read
 
 jobs:
+  # HACS and Home Assistant publish these two without versions to pin, so that
+  # the checks follow their current rules. The token is read-only, and there are
+  # no secrets.
   hacs:
     runs-on: ubuntu-latest
     steps:
@@ -22,14 +25,18 @@ jobs:
   hassfest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: home-assistant/actions/hassfest@master
 
   tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv venv -p 3.14 .venv
       - run: >-
           uv pip install -r requirements_test.txt

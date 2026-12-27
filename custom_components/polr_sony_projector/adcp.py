@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import suppress
 import hashlib
 import json
+import re
 from typing import Any, Final
 
 from .client import (
@@ -25,6 +26,9 @@ PORT: Final = 53595
 POWER_ON: Final = "on"
 _NO_PASSWORD: Final = "NOKEY"
 _ERROR: Final = "err_"
+# Nothing proves that it is the projector that answers, so don't trust the answers.
+_NONCE: Final = re.compile(r"[0-9a-fA-F]{1,64}")
+_MAX_LINE: Final = 4096
 
 type _Send = Callable[[str], Awaitable[str]]
 
@@ -64,7 +68,7 @@ class AdcpClient:
         async def _set(send: _Send) -> None:
             if (answer := await send(f'{name} "{value}"')) != "ok":
                 raise SonyProjectorCommandError(
-                    f"Projector answered {answer} to {name} {value}"
+                    f"Projector answered {_shorten(answer)} to {name} {value}"
                 )
 
         await self._async_session(_set)
@@ -73,7 +77,9 @@ class AdcpClient:
         """Connect, log in and talk."""
         try:
             async with asyncio.timeout(TIMEOUT):
-                reader, writer = await asyncio.open_connection(self.host, PORT)
+                reader, writer = await asyncio.open_connection(
+                    self.host, PORT, limit=_MAX_LINE
+                )
 
                 async def _send(line: str) -> str:
                     writer.write(f"{line}\r\n".encode())
@@ -99,6 +105,11 @@ class AdcpClient:
     async def _async_log_in(self, greeting: str, send: _Send) -> None:
         if greeting == _NO_PASSWORD:
             return
+        if not _NONCE.fullmatch(greeting):
+            # Don't give a digest of the password to something that isn't ADCP.
+            raise SonyProjectorCommandError(
+                f"Unexpected ADCP greeting {_shorten(greeting)}"
+            )
         if not self.password:
             raise SonyProjectorAuthError("The projector asks for its ADCP password")
         digest = hashlib.sha256((greeting + self.password).encode()).hexdigest()
@@ -107,7 +118,10 @@ class AdcpClient:
 
 
 async def _async_read_line(reader: asyncio.StreamReader) -> str:
-    line = await reader.readline()
+    try:
+        line = await reader.readline()
+    except ValueError as err:
+        raise SonyProjectorCommandError("Projector sent an endless line") from err
     if not line.endswith(b"\n"):
         raise ConnectionResetError("closed by the projector")
     return line.decode("ascii", errors="replace").strip()
@@ -116,7 +130,12 @@ async def _async_read_line(reader: asyncio.StreamReader) -> str:
 def _parse(name: str, answer: str) -> Any:
     try:
         return json.loads(answer)
-    except ValueError as err:
+    except (ValueError, RecursionError) as err:
         raise SonyProjectorCommandError(
-            f"Projector answered {answer} to {name}"
+            f"Projector answered {_shorten(answer)} to {name}"
         ) from err
+
+
+def _shorten(answer: str) -> str:
+    """Return an answer in a form that is safe to log and show."""
+    return ascii(answer)[:60]

@@ -31,7 +31,7 @@
         },
         "data_description": {
           "host": "The new hostname or IP address of this projector.",
-          "password": "Optional. Only used for the video signal and HDMI settings, and only if the projector asks for a password. It is the password of the projector's web page."
+          "password": "Optional. Leave empty to keep the current one. Only used for the video signal and HDMI settings, and only if the projector asks for a password. It is the password of the projector's web page."
         }
       },
       "user": {
