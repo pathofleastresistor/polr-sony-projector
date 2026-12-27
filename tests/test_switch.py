@@ -222,7 +222,7 @@ async def test_unload_and_diagnostics(
     """Diagnostics hide what identifies the device; unloading works."""
     await _setup(hass, entry)
     result = await async_get_config_entry_diagnostics(hass, entry)
-    assert result["is_on"] is False
+    assert result["power"] == STANDBY
     assert HOST not in str(result)
     assert "1234567" not in str(result)
     assert await hass.config_entries.async_unload(entry.entry_id)

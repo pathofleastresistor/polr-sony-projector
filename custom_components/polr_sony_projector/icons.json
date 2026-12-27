@@ -1,11 +1,80 @@
 {
   "entity": {
+    "number": {
+      "contrast": {
+        "default": "mdi:contrast"
+      },
+      "brightness": {
+        "default": "mdi:brightness-6"
+      },
+      "color": {
+        "default": "mdi:palette"
+      },
+      "hue": {
+        "default": "mdi:palette-outline"
+      },
+      "sharpness": {
+        "default": "mdi:image-filter-center-focus"
+      }
+    },
+    "select": {
+      "input": {
+        "default": "mdi:video-input-hdmi"
+      },
+      "picture_preset": {
+        "default": "mdi:palette"
+      },
+      "aspect_ratio": {
+        "default": "mdi:aspect-ratio"
+      },
+      "hdr": {
+        "default": "mdi:hdr"
+      },
+      "motionflow": {
+        "default": "mdi:motion"
+      },
+      "lamp_control": {
+        "default": "mdi:lightbulb"
+      },
+      "contrast_enhancer": {
+        "default": "mdi:contrast-box"
+      },
+      "color_temperature": {
+        "default": "mdi:thermometer"
+      },
+      "color_space": {
+        "default": "mdi:palette-swatch"
+      },
+      "gamma_correction": {
+        "default": "mdi:gamma"
+      },
+      "noise_reduction": {
+        "default": "mdi:blur"
+      }
+    },
+    "sensor": {
+      "lamp_hours": {
+        "default": "mdi:lightbulb-on"
+      }
+    },
     "switch": {
       "power": {
         "default": "mdi:projector",
         "state": {
           "off": "mdi:projector-off"
         }
+      },
+      "picture_muting": {
+        "default": "mdi:eye",
+        "state": {
+          "on": "mdi:eye-off"
+        }
+      },
+      "reality_creation": {
+        "default": "mdi:image-auto-adjust"
+      },
+      "input_lag_reduction": {
+        "default": "mdi:controller"
       }
     }
   }

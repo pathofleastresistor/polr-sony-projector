@@ -6,7 +6,14 @@ from homeassistant.core import HomeAssistant
 from .client import SonyProjectorClient
 from .coordinator import SonyProjectorConfigEntry, SonyProjectorCoordinator
 
-PLATFORMS = [Platform.SWITCH]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.NUMBER,
+    Platform.REMOTE,
+    Platform.SELECT,
+    Platform.SENSOR,
+    Platform.SWITCH,
+]
 
 
 async def async_setup_entry(
@@ -17,13 +24,16 @@ async def async_setup_entry(
         hass, entry, SonyProjectorClient(entry.data[CONF_HOST])
     )
     # Deliberately not async_config_entry_first_refresh: if the projector or the
-    # network is down, still create the switch as unavailable and keep polling.
+    # network is down, still create the entities as unavailable and keep polling.
     # It then recovers within one update interval, where a setup retry backs off
     # to 10 minutes and leaves automations without an entity in the meantime.
     await coordinator.async_refresh()
 
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Only what enabled entities use is polled, and now those are known.
+    if coordinator.last_update_success:
+        await coordinator.async_refresh()
 
 
 async def async_unload_entry(

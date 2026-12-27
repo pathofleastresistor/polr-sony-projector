@@ -1,12 +1,13 @@
 # PoLR Sony Projector
 
-A Home Assistant integration that turns a Sony home cinema projector on and off
-over the network. It is a rewrite of the `sony_projector` integration in Home
+A Home Assistant integration that controls a Sony home cinema projector over the
+network. It is a rewrite of the `sony_projector` integration in Home
 Assistant Core, which is set up in YAML and gives up for good if the projector
 or network is down when Home Assistant starts.
 
 | | Core `sony_projector` | This integration |
 | --- | --- | --- |
+| Controls | Power | Power, input, picture settings, lamp hours, remote keys |
 | Setup | YAML | UI, with a reconfigure step |
 | Projector offline at startup | Tries once, then no switch until a restart | Switch is there as `unavailable`, and recovers within about 30 seconds |
 | Connection drops | One failed request is an error | Tries 3 times before going `unavailable` |
@@ -21,9 +22,40 @@ Developed against a VPL-VW295ES. Other Sony projectors with SDCP over TCP port
 
 ## What it adds
 
-One device with one switch: on while the projector is on or starting up, off in
+One device, with its model and serial number, and these entities:
+
+| Entity | On by default | Off by default |
+| --- | --- | --- |
+| Switch | Power, blank picture | Reality Creation, input lag reduction |
+| Select | Input, picture preset, aspect ratio, HDR, Motionflow, lamp control | Contrast enhancer, color temperature, color space, gamma correction, noise reduction |
+| Number | | Contrast, brightness, color, hue, sharpness |
+| Sensor | Lamp hours, problem | |
+| Remote | Remote | |
+
+The power switch is on while the projector is on or starting up, and off in
 standby and while cooling down. The state is polled every 30 seconds, so using
-the projector's own remote shows up within that time.
+the projector's own remote shows up within that time. Entities that are turned
+off are not polled.
+
+Settings can only be read and changed while the projector is on, and are
+`unavailable` otherwise. The same goes for settings that your model doesn't have,
+or that don't apply to the current picture. Picture settings belong to the
+selected picture preset.
+
+### Remote keys
+
+```yaml
+action: remote.send_command
+target:
+  entity_id: remote.projector_remote
+data:
+  command: [menu, down, enter]
+```
+
+Keys: `menu`, `up`, `down`, `left`, `right`, `enter`, `reset`, `input`,
+`picture_muting`, `aspect_ratio`, `picture_preset`, `motionflow`, `contrast_up`,
+`contrast_down`, `brightness_up`, `brightness_down`. The projector doesn't confirm
+key presses, so prefer the other entities where there is one.
 
 ## Install
 
@@ -57,7 +89,10 @@ delete the `custom_components/polr_sony_projector` folder) and restart.
 
 ## Limitations
 
-- Power only. No inputs, picture modes, or lamp hours.
+- An option may be listed that your model or the current picture doesn't support.
+  Choosing it shows an error and changes nothing. The VPL-VW295ES rejected
+  Stretch, Impulse, Combination, and BT.2020 when tested.
+- No lens controls.
 - The protocol has no password. Anything on your network can control the
   projector, with or without this integration.
 - The switch shows a command's result right away. If the projector accepts a
@@ -85,4 +120,6 @@ projector.
 ## License
 
 Apache 2.0, like Home Assistant Core. Protocol constants come from
-[pySDCP](https://github.com/Galala7/pySDCP) (MIT).
+[pySDCP](https://github.com/Galala7/pySDCP) (MIT), and were checked against
+[openHAB's Sony projector binding](https://github.com/openhab/openhab-addons/tree/main/bundles/org.openhab.binding.sonyprojector)
+and [ha-sony-vpl](https://github.com/sl1288/ha-sony-vpl).

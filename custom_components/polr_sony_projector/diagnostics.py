@@ -17,9 +17,13 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
     coordinator = entry.runtime_data
+    data = coordinator.data_or_none
     return {
         "entry_data": async_redact_data(entry.data, TO_REDACT),
-        "is_on": coordinator.data_or_none,
+        "power": data.power if data else None,
+        "values": {item.name.lower(): value for item, value in data.values.items()}
+        if data
+        else {},
         "last_update_success": coordinator.last_update_success,
         "last_error": type(coordinator.last_exception).__name__
         if coordinator.last_exception
