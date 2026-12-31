@@ -1,5 +1,7 @@
 # PoLR Sony Projector
 
+[![HACS: Default](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/hacs/integration)
+
 A Home Assistant integration that controls a Sony home cinema projector over the
 network. It is a rewrite of the `sony_projector` integration in Home
 Assistant Core, which is set up in YAML and gives up for good if the projector
@@ -104,9 +106,10 @@ key presses, so prefer the other entities where there is one.
 
 Needs Home Assistant 2026.12 or newer.
 
-1. In [HACS](https://hacs.xyz), open the menu, choose **Custom repositories**, and
-   add `https://github.com/pathofleastresistor/polr-sony-projector` with the type
-   **Integration**. Download **PoLR Sony Projector**, and restart Home Assistant.
+1. Open the integration in [HACS](https://hacs.xyz) with this button, or search for
+   **PoLR Sony Projector** in HACS. Download it, and restart Home Assistant.
+
+   [![Open this repository in HACS on your Home Assistant.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=pathofleastresistor&repository=polr-sony-projector&category=integration)
 
    Without HACS, copy `custom_components/polr_sony_projector` to
    `custom_components/` in the Home Assistant configuration folder instead.
